@@ -1,21 +1,16 @@
 #!/usr/bin/env bash
 
+# Needs:  bash 4+ and inotify-tools (inotifywait)
+
 set -u 
 
-# Where to watch for new files
-WATCH_DIR="${HOME}/Downloads"
-FALLBACK_CATEGORY="07_other"
-if [[ ! -d "$WATCH_DIR" ]]; then
-    echo "Creating watch directory: $WATCH_DIR"
-    mkdir -p "$WATCH_DIR"
-fi
-# Require inotify-tools to be installed for this script to work
-if ! command -v inotifywait >/dev/null 2>&1; then
-    echo "dlorg: You need to install inotify-tools to use this script. Please install it and try again."
-    exit 1
-fi
+# 1. SETTINGS
 
-# List of file extensions to exclude from processing
+# Where to watch for new files
+WATCH_DIR="${1:-$HOME}/Downloads"
+FALLBACK_CATEGORY="07_other"
+
+# List of files that are still being downloaded
 declare -a EXCLUDED_EXTENSIONS=(
     "crdownload"
     "part"
@@ -23,13 +18,15 @@ declare -a EXCLUDED_EXTENSIONS=(
     "tmp"
 )
 
+# List of files that must never be moved
 declare -a EXCLUDED_NAMES=(
     "dlorg"
     ".gitignore"
     ".DS_Store"
     "Thumbs.db"
+    "README"
+    "README.md"
 )
-
 
 declare -A FILE_CATEGORY=(
     ["docx"]="01_document"
@@ -74,7 +71,18 @@ declare -A FILE_CATEGORY=(
     ["sql"]="06_data"
     ["db"]="06_data"
     ["sqlite"]="06_data"
+    ["xlsx"]="06_data"
 )
+
+# Require inotify-tools to be installed for this script to work
+require_command() {
+    if ! command -v "$1" >/dev/null 2>&1; then
+        echo "dlorg: You need to install inotify-tools to use this script. Please install it and try again."
+        exit 1
+    fi 
+}
+
+# 2. TOOLS
 
 get_extension() {
     local filename="$1"
@@ -117,48 +125,81 @@ get_category () {
         fi
 }
 
+get_unique_path() {
+    local dir="$1" name="$2"
+    local base="$name" ext="" candidate n=1
+        if [[ "$name" == ?*.* ]]; then
+            base="${name%.*}"
+            ext=".${name##*.}"
+        fi
+
+    candidate="$dir/$name"
+        while [[ -e "$candidate" ]]; do
+            candidate="$dir/$base ($n)$ext"
+            n=$((n + 1))
+    done
+    printf '%s\n' "$candidate"
+}
+
+# 3. WORKER
+
 process_file() {
     local file_path="$1"
-    local filename extension category destination_dir
-        if [[ ! -f "$file_path" || -L "$file_path" ]]; then
+    local filename extension category destination_dir destination_path
+    if [[ ! -f "$file_path" ]] || [[ -L "$file_path" ]]; then
     return 0
-        fi
-filename="$(basename -- "$file_path")"
-        if is_excluded_name "$filename"; then 
+    fi
+    
+    filename="$(basename -- "$file_path")"
+    if is_excluded_name "$filename"; then
     return 0
-        fi
-extension="$(get_extension "$filename")"
-        if is_excluded_extension "$extension"; then
+    fi
+    extension="$(get_extension "$filename")"
+    if is_excluded_extension "$extension"; then
     return 0
-        fi
+    fi
 
-category="$(get_category "$extension")"
-destination_dir="$WATCH_DIR/$category"
-        if [[ ! -d $destination_dir ]]; then
-echo "dlorg: Creating directory for file type: $category"
-mkdir -p "$destination_dir"
-    return 0
-        fi
-if mv -n -- "$file_path" "$destination_dir/"; then
-echo "dlorg: Moving $filename -> $category"
-        else
-    return 0
-        fi    
+    category="$(get_category "$extension")"
+    destination_dir="$WATCH_DIR/$category"
+    if [[ ! -d "$destination_dir" ]]; then
+    echo "dlorg: Creating target directory: $category"
+    mkdir -p "$destination_dir"
+    fi
+    destination_path="$(get_unique_path "$destination_dir" "$filename")"
+
+    if mv -n -- "$file_path" "$destination_path"; then
+        echo "dlorg: $filename -> $category/${destination_path##*/}"
+    else
+        echo "dlorg: could not move $filename" >&2
+    return 1
+    fi
 }
 
-main () {
-find "$WATCH_DIR" -maxdepth 1 -type f -print0 |
-    while IFS= read -r -d '' path; do 
-process_file "$path"
-done
+# 4. DRIVER
 
-echo "dlorg: Watching $WATCH_DIR (Ctrl+C to stop)"
-inotifywait -m -e close_write -e moved_to --format '%w%f' "$WATCH_DIR" |
-    while IFS= read -r path; do 
-process_file "$path"
-done
-}
+main() {
+    require_command inotifywait
 
-if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
-    main "$@"
-fi
+    if [[ ! -d "$WATCH_DIR" ]]; then
+        echo "dlorg: Creating watch directory: $WATCH_DIR"
+        mkdir -p "$WATCH_DIR"
+    fi
+
+    find "$WATCH_DIR" -maxdepth 1 -type f -print0 |
+        while  IFS= read -r -d '' path; do
+    process_file "$path"
+    done
+    echo "dlorg: Watching $WATCH_DIR (Ctrl+c to stop)"
+    inotifywait -m -q -e close_write -e moved_to --format '%w%f' "$WATCH_DIR" |
+        while IFS= read -r path; do
+    process_file "$path"
+    done
+    }
+
+# 5. START
+
+    if [[ "${BASH_SOURCE[0]}" == "0" ]]; then
+        main
+    fi
+      
+
