@@ -7,7 +7,7 @@ set -u
 # 1. SETTINGS
 
 # Where to watch for new files
-WATCH_DIR="${1:-$HOME}/Downloads"
+WATCH_DIR="${1:-$HOME/Downloads}"
 FALLBACK_CATEGORY="07_other"
 
 # List of files that are still being downloaded
@@ -198,7 +198,7 @@ main() {
 
 # 5. START
 
-    if [[ "${BASH_SOURCE[0]}" == "0" ]]; then
+    if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
         main
     fi
       
