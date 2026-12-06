@@ -1,88 +1,131 @@
 # dlorg README
 
-## What's dlorg  
-dlorg is a bash script that automatically scan your download folder and organizes it by file types, by moving the file to it's correspondant category folder. The filetype is descided by it's file ending. Files with a file endning that dosen't match any category and are not excluded will be moved to the folder "07_others".
+## What is dlorg?
+**dlorg** is a Bash script that automatically scans your downloads folder and organizes files by type, moving each file to its corresponding category folder. File types are determined by their file extensions. Files with an extension that does not match any category—and are not excluded—will be moved to the `07_other` folder.
 
-## Requirments
-    ### dlorg is made for a Linux system.
-    ### dlorg requiers 'inotifywait' to be installed for the automation to work.
+## Requirements
+- A Linux operating system
+- Bash 4 or newer
+- `inotifywait` (from `inotify-tools`) installed for automation to work
 
-## Script structure and main functions
+## Installation & Usage
+
+### 1. Install dependencies
+Install `inotify-tools` using your distribution's package manager (or build it from the [GitHub – inotify-tools](https://github.com) repository):
+
+```bash
+# Debian / Ubuntu
+sudo apt install inotify-tools
+
+# Fedora
+sudo dnf install inotify-tools
+
+# Arch Linux
+sudo pacman -S inotify-tools
+```
+
+### 2. Download and run
+Clone the repository, make the script executable, and start it:
+
+```bash
+git clone https://github.com<your-username>/dlorg.git
+cd dlorg
+chmod +x dlorg.sh
+./dlorg.sh
+```
+
+### Example output
+```text
+dlorg: Watching /home/user/Downloads (Ctrl+c to stop)
+dlorg: invoice.pdf -> 02_presentation/invoice.pdf
+dlorg: vacation.jpg -> 03_image/vacation (1).jpg
+```
+
+---
+
+## Script Structure and Main Functions
 
 ### 1. Setup
-## 1. WATCH_DIR & FALLBACK_CATEGORY
-<p> 
-1. Declaring the folder where <em>dlorg</em> is working, called <em>"WATCH_DIR"</em>.<br>
-- Standard "WATCH_DIR" is set to <em><strong>"HOME/Downloads"</em></strong>
-2. Declaring the folder where unidentified filetypes is moved, called <em>FALLBACK_CATEGORY</em>.<br>
-strong><br>
-- Standard "FALLBACK_CATEGORY" is set to <em><strong>"07_other"</em></strong><br>
-<p>inotify-tools/inotify-tools/blob/master/INSTALL<br>
-3. Declaring excluded extensions and files.<br>
-4. Declaring file categories, folder names and the included extensions/filetypes.<br>
-5. Checking for the required "inotify-tools". <br>https://github.com/
-</p>
 
+#### `WATCH_DIR` & `FALLBACK_CATEGORY`
+1. Declaring the directory where **dlorg** operates, called **`WATCH_DIR`**.
+   - Default `WATCH_DIR` is set to `$HOME/Downloads`.
+2. Declaring the directory where unidentified file types are moved, called **`FALLBACK_CATEGORY`**.
+   - Default `FALLBACK_CATEGORY` is set to `$HOME/Downloads/07_other`.
 
-### 2. categorization
-<p> 1. "get_extension" declares the filename and the extention by cleaning and separating the two,<br> using "." as the separator.<br>
-<em>- files with a filename without a "." in the filename will not be effected by dlorg.</em><br>
-2. Excluded extensions and files are identified and ignored by the script.<br>
-3. "get_category" sorts the different extensions either to it's corresponding category or the <em><strong>FALLBACK_CATEGORY.</em></strong>
-</p>
+![WATCH_DIR](screenshots/watch_dir.png)
 
+3. Declaring excluded extensions and files.
+4. Declaring file categories, folder names, and their included file extensions.
+5. Checking for the required `inotify-tools` package.
 
-![watch_dir](screenshots/watch_dir.png)
+#### Excluded Files
+The following files and file types are excluded by **dlorg** and will not be affected by its actions. You can add or remove extensions by editing the following section of the script (use with care):
 
+![Excluded files and extensions](screenshots/excluded.png)
 
+### 2. Tools
 
-## Excluded files
-The following files/filetypes are excluded in dlorg and will not be affected by it's actions. You can add/remove an extension by editing the folowing parts of the script (use with care).
+#### Categorization
+1. `get_extension` extracts the filename and extension by cleaning and separating them, using `.` as the separator.
+   - *Files without a `.` in their filename will not be affected by dlorg.*
+2. Excluded extensions and files are identified and ignored by the script.
+3. `get_category` sorts the extensions into either their corresponding category or the **`FALLBACK_CATEGORY`**.
 
-![Excluded files](screenshots/excluded.png)
+#### Naming
+1. `get_unique_path` is a local function that determines a file's unique path using the target directory and by separating the base name from the extension.
+2. If a file with the same name already exists, the new file is renamed using an incremental counter: `filename (1).ext`, `filename (2).ext`, and so on.
+3. Prints the resulting unique path.
 
-### Excluded extensions original settings (recommended):
-```
-- "crdownload"
-- "part"
-- "temp"
-- "tmp"
-```
+### 3. Worker – "The Engine"
+1. `process_file` receives the file path and verifies that it is a valid, regular file and not excluded.
+2. Determines the `category` from the `extension`.
+3. Determines the `destination_dir` from `WATCH_DIR` and `category`.
+4. Ensures the destination directory exists; otherwise, **dlorg** creates it automatically.
+5. Determines the `destination_path` using `get_unique_path`, `destination_dir`, and `filename`.
+6. Uses `mv -n` (*no-clobber*) as an extra guardrail to ensure **dlorg** never overwrites existing files.
 
-### Excluded files original settings (recommended):
-```
-- "dlorg"
-- ".gitignore"
-- ".DS_Store"
-- "Thumbs.db"
-```
+![Category and full path](screenshots/category.png)
 
-## Categories, folders and filetypes suported by dlorg
-(standard settings - recommended)
-### Document (01_document)
-Filetypes (file-endnings):
-- .docx, .doc, .txt, .odt, .rtf, .md
-### Presentation (02_presentation)
-Filetypes (file-endnings):
-- .pdf, .ppt, .pptx
-### Image (03_image)
-Filetypes (file-endnings):
-- .jpg, .jpeg, .png, .gif, .bmp, .tiff
-### Audio (04_audio)
-Filetypes (file-endnings):
-- .mp3, .wav, .flac, .aac, .ogg, .m4a, .aiff
-### video (05-video)
-Filetypes (file-endnings):
-- .mp4, .mkv, .avi, .mov, .plv, .wmv, .webm
-### Data (06_data)
-Filetypes (file-endnings):
-- .csv, .json, .xml, .yaml, .sql, .db, .sqlite, .xls, .xlsx
-### Other (07_other)
-- Files with a file endning that dosen't match any category and are not excluded will be moved to the folder "07_others".
+### 4. Driver
 
-### Editing the categories
-You can add/remove a filestype from a category by editing the "declare -A FILE_CATEGORY" part of the script:
+#### Check and Control
+1. Runs the dependency check to verify that `inotifywait` is available.
+2. Checks that `WATCH_DIR` exists; otherwise, **dlorg** creates the directory.
+3. Scans `WATCH_DIR` for any pre-existing files before starting the automated background watcher.
+   - *dlorg does not scan inside subdirectories.*
+4. Identified file paths are passed to the `process_file` function.
+
+#### The Realtime Watcher
+1. Runs continuously in the background, monitoring `WATCH_DIR` for newly created or moved files (`close_write` and `moved_to` events).
+2. Identified file paths are passed to the `process_file` function.
+
+![inotifywait loop](screenshots/inotifywait.png)
+
+### 5. Start
+- Ensures the script only executes `main` when run directly (`[[ "${BASH_SOURCE[0]}" == "$0" ]]`).
+- Allows individual functions to be sourced and tested in another environment without starting the watcher loop.
+
+![Start guard](screenshots/start.png)
+
+---
+
+## Supported Categories, Folders, and File Types
+*(Default settings – recommended)*
+
+| Category | Folder Name | Supported File Extensions |
+| :--- | :--- | :--- |
+| **Document** | `01_document` | `.docx`, `.doc`, `.txt`, `.odt`, `.rtf`, `.md` |
+| **Presentation** | `02_presentation` | `.pdf`, `.ppt`, `.pptx` |
+| **Image** | `03_image` | `.jpg`, `.jpeg`, `.png`, `.gif`, `.bmp`, `.tiff` |
+| **Audio** | `04_audio` | `.mp3`, `.wav`, `.flac`, `.aac`, `.ogg`, `.m4a`, `.aiff` |
+| **Video** | `05_video` | `.mp4`, `.mkv`, `.avi`, `.mov`, `.flv`, `.wmv`, `.webm` |
+| **Data** | `06_data` | `.csv`, `.json`, `.xml`, `.yaml`, `.sql`, `.db`, `.sqlite`, `.xls`, `.xlsx` |
+| **Other** | `07_other` | *Fallback for unmatched, non-excluded file extensions* |
+
+### Editing Categories
+You can add or remove a file type from a category by editing the `declare -A FILE_CATEGORY` section of the script:
+
 ![file_category](screenshots/file_category.png)
 
-![adding new filetypes](screenshots/add_filetype.png)
-
+![Adding new file types](screenshots/add_filetype.png)
